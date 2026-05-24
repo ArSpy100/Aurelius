@@ -1,0 +1,6 @@
+{
+  "name": "Aurelius",
+  "description": "A dark minimalist productivity system built on the concept of Cognitive Stillness, optimized for deep work and high-value objectives.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

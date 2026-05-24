@@ -1,0 +1,81 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Standard high-reliability helper gates
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    // Structural validations for schema integrity
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email'])
+        && data.keys().size() <= 4
+        && data.uid is string && data.uid == request.auth.uid
+        && data.email is string && data.email.size() <= 128;
+    }
+
+    function isValidFolder(data) {
+      return data.keys().hasAll(['id', 'name', 'icon', 'color', 'taskCount', 'completedCount'])
+        && data.keys().size() <= 7
+        && data.id is string && data.id.size() <= 128
+        && data.name is string && data.name.size() <= 128
+        && data.icon is string && data.icon.size() <= 64
+        && data.color is string && data.color.size() <= 32
+        && data.taskCount is int && data.taskCount >= 0
+        && data.completedCount is int && data.completedCount >= 0;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll(['id', 'title', 'folderId', 'deadline', 'priority', 'duration', 'recurring', 'completed'])
+        && data.keys().size() <= 10
+        && data.id is string && data.id.size() <= 128
+        && data.title is string && data.title.size() <= 256
+        && data.folderId is string && data.folderId.size() <= 128
+        && data.deadline is string && data.deadline.size() <= 128
+        && data.priority is string && (data.priority == 'Low' || data.priority == 'Medium' || data.priority == 'High' || data.priority == 'Urgent')
+        && data.duration is int && data.duration >= 0
+        && data.recurring is bool
+        && data.completed is bool;
+    }
+
+    // User sandbox directories
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow create, update: if isOwner(userId) && isValidUser(incoming());
+      
+      // Sub-Systems (Folders Archive)
+      match /folders/{folderId} {
+        allow list, get: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidFolder(incoming());
+        allow update: if isOwner(userId) && isValidFolder(incoming());
+        allow delete: if isOwner(userId);
+      }
+
+      // Objectives (Tasks Registry)
+      match /tasks/{taskId} {
+        allow list, get: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidTask(incoming());
+        allow update: if isOwner(userId) && isValidTask(incoming());
+        allow delete: if isOwner(userId);
+      }
+    }
+  }
+}
